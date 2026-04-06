@@ -1,0 +1,78 @@
+policies:
+  - name: iam-policy-unused
+    resource: aws.iam-policy
+    description: |
+      Detect custom IAM Policies that are not in use
+    comment: |
+      Send Slack notification if IAM policy is unused
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 day)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    filters:
+      - type: unused
+      - type: value
+        key: Arn
+        op: contains
+        value: "arn:aws:iam::{account_id}:policy/"
+      - type: value
+        key: PermissionsBoundaryUsageCount
+        op: equal
+        value_type: integer
+        value: 0
+      - type: value
+        key: PolicyName
+        op: not-in
+        value_from:
+          url: "{configuration_file_url}"
+          format: json
+          expr: '"{environment}".ignore_unused_policies[*] || `[]`'
+    actions:
+      - type: notify
+        template: slack_default
+        priority_header: '2'
+        violation_desc: |
+          Unused IAM policy
+        action_desc: |
+          No action, please delete the unused policy
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"
+  - name: iam-policy-allow-all
+    resource: aws.iam-policy
+    description: |
+      Detect custom IAM Policies that are in use and have an allow-all policy statement
+    comment: |
+      Send Slack notification if IAM policy allows unlimited access
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 hour)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    filters:
+      - type: used
+      - type: value
+        key: Arn
+        op: contains
+        value: "arn:aws:iam::{account_id}:policy/"
+      - type: has-allow-all
+    actions:
+      - type: notify
+        template: slack_default
+        priority_header: '1'
+        violation_desc: |
+          IAM policy allows unlimited access
+        action_desc: |
+          Please review the policy and remove or restrict access as appropriate
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

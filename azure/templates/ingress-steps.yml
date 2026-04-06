@@ -1,0 +1,89 @@
+# ============================================================
+# Template: alb-ingress-steps.yml
+# Purpose : Deploy TargetGroupBinding for NGINX → Terraform-managed ALB
+# ============================================================
+
+parameters:
+  - name: clusterName
+    type: string
+  - name: region
+    type: string
+    default: eu-south-1
+  - name: albPath
+    type: string
+    default: environments/decyda/alb-http
+
+steps:
+  - checkout: self
+
+  - template: install-tools.yml
+
+  - script: |
+      set -euo pipefail
+      echo "Setting up kubeconfig for cluster '${{ parameters.clusterName }}'..."
+      aws eks update-kubeconfig --name ${{ parameters.clusterName }} --region ${{ parameters.region }}
+      echo "Verifying cluster access..."
+      kubectl get nodes -o wide
+    displayName: "Configure kubeconfig for EKS"
+    env:
+      AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+      AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+      AWS_DEFAULT_REGION: ${{ parameters.region }}
+
+  - script: |
+      set -euo pipefail
+      echo "Initializing Terraform to read ALB state..."
+      terraform -chdir=${{ parameters.albPath }} init \
+         -backend-config="bucket=decyda-networking-dev-terraform-state" \
+         -backend-config="key=alb.tfstate" \
+         -backend-config="region=${{ parameters.region }}" \
+         -input=false -no-color
+
+       echo "Retrieving Terraform outputs for ALB..."
+       TG_ARN=$(terraform -chdir=${{ parameters.albPath }} output -raw target_group_arn || echo "")
+       ALB_SG_ID=$(terraform -chdir=${{ parameters.albPath }} output -raw alb_sg_id || echo "")
+
+       if [ -z "$TG_ARN" ] || [ -z "$ALB_SG_ID" ]; then
+        echo "Missing ALB outputs — ensure ALB stage has completed successfully."
+        exit 1
+       fi
+
+       echo "Resolved Target Group ARN: $TG_ARN"
+       echo "Resolved ALB Security Group ID: $ALB_SG_ID"
+
+       echo "Rendering TargetGroupBinding manifest..."
+       {
+        echo "apiVersion: elbv2.k8s.aws/v1beta1"
+        echo "kind: TargetGroupBinding"
+        echo "metadata:"
+        echo "  name: nginx-tgb"
+        echo "  namespace: ingress-nginx"
+        echo "spec:"
+        echo "  targetGroupARN: ${TG_ARN}"
+        echo "  targetType: ip"
+        echo "  serviceRef:"
+        echo "    name: ingress-nginx-controller"
+        echo "    port: 80"
+        echo "  networking:"
+        echo "    ingress:"
+        echo "      - from:"
+        echo "          - securityGroup:"
+        echo "              groupID: ${ALB_SG_ID}"
+        echo "        ports:"
+        echo "          - port: 80"
+        echo "            protocol: TCP"
+       } > rendered-tgb.yaml
+
+       echo "--- Rendered manifest ---"
+       cat rendered-tgb.yaml
+
+       echo "Applying TargetGroupBinding to cluster..."
+       kubectl delete -f rendered-tgb.yaml --ignore-not-found
+       kubectl apply -f rendered-tgb.yaml
+       kubectl -n ingress-nginx get targetgroupbinding nginx-tgb -o wide || true
+       echo "TargetGroupBinding applied successfully."
+    displayName: "Apply TargetGroupBinding (Dynamic)"
+    env:
+      AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+      AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+      AWS_DEFAULT_REGION: ${{ parameters.region }}

@@ -1,0 +1,28 @@
+policies:
+  - name: account-cloudtrail-enabled
+    resource: aws.account
+    filters:
+      - type: check-cloudtrail
+        global-events: true
+        multi-region: true
+        running: true
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(15 minutes)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    actions:
+      - type: notify
+        slack_template: common_template
+        priority_header: '1'
+        violation_desc: |
+          CloudTrail is disabled
+        action_desc: |
+          Please Enable CloudTrail
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

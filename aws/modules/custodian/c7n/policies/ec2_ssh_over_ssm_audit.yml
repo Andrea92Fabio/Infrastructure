@@ -1,0 +1,33 @@
+policies:
+  - name: ssh-over-ssm-connection-detected
+    resource: aws.ec2
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: ssm.amazonaws.com
+          event: StartSession
+          ids: "requestParameters.target"
+    filters:
+      - type: event
+        key: "detail.requestParameters.documentName"
+        op: eq
+        value: "AWS-StartSSHSession"
+      - type: event
+        key: "detail.requestParameters.parameters.portNumber"
+        op: contains
+        value: "22"
+    actions:
+      - type: notify
+        slack_template: ec2_ssh_over_ssm_audit
+        priority_header: '1'
+        violation_desc: |
+          SSH over SSM connection detected
+        action_desc: |
+          Check the CloudTrail event `StartSession` for more details about this connection.
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

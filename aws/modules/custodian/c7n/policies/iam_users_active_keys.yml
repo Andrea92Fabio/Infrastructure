@@ -1,0 +1,42 @@
+---
+policies:
+  - name: iam-users-with-active-keys
+    resource: aws.iam-user
+    # FIXME: move to https://manheim-c7n-tools.readthedocs.io/en/latest/ to generate this policy with a value other than 90 days
+    description: |
+      Detect IAM Users that have active keys older than 90 days
+    comment: |
+      Send Slack notification if IAM user has an active key older than 90 days
+
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 day)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+
+    filters:
+      - type: access-key
+        key: Status
+        value: Active
+      - type: access-key
+        match-operator: and
+        key: CreateDate
+        value_type: age
+        op: greater-than
+        value: 90
+
+    actions:
+      - type: notify
+        template: slack_default
+        priority_header: '2'
+        violation_desc: |
+          Access key for user is older than 90 days
+        action_desc: |
+          Please rotate the access key for the user
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

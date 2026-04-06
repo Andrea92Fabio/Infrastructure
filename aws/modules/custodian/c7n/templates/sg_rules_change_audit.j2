@@ -1,0 +1,61 @@
+{
+   "attachments":[
+      {
+         "fallback":"Cloud Custodian Policy Violation",
+         "title":"Security Group Audit",
+         "color":"danger",
+         "fields":[
+            {
+               "title":"Security Group Resource(s)",
+               "value":"{%- for resource in resources -%}
+                        {{ format_resource(resource, policy['resource']) }}
+                        {%- endfor -%}"
+            },
+            {
+               "title":"Event Name",
+               "value":"{{ event.detail.eventName }}"
+            },
+            {
+               "title":"Event Details",
+               "value":"{{ event.detail.requestParameters.ipPermissions }}"
+            },
+            {
+               "title":"Event Description",
+               "value":"{{ "Ingress rule allowing connection from any IP was added to Security group ID " }} {{ event.detail.requestParameters.groupId }}"
+            },
+            {
+               "title":"AWS Account",
+               "value":"{{ account }}"
+            },
+            {
+               "title":"User Identity Arn",
+               "value":"{{ event.detail.userIdentity.arn }}"
+            },
+            {
+               "title":"User Name",
+               "value":"{{ event.detail.userIdentity.sessionContext.sessionIssuer.userName }}"
+            },
+            {
+               "title":"Source IP",
+               "value":"{{ event.detail.sourceIPAddress }}"
+            },
+            {
+               "title":"User Agent",
+               "value":"{{ event.detail.userAgent }}"
+            },
+            {
+               "title":"Violation Description",
+               "value":"{{ action['violation_desc'] }}"
+            },
+            {
+               "title":"Action Description",
+               "value":"{{ action['action_desc'] }}"
+            }
+         ]
+      }
+   ],
+   {%- if not recipient.startswith('https://') %}
+   "channel":"{{ recipient }}",
+   {%- endif -%}
+   "username":"BigBrother"
+}

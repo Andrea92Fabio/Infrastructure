@@ -1,0 +1,61 @@
+{
+   "attachments":[
+      {
+         "fallback":"Cloud Custodian Policy Violation",
+         "title":"IAM User",
+         "color":"danger",
+         "fields":[
+            {
+               "title":"IAM Resource(s)",
+               "value":"{%- for resource in resources -%}
+                        {{ format_resource(resource, policy['resource']) }}
+                        {%- endfor -%}"
+            },
+            {
+               "title":"Event Name",
+               "value":"{{ event.detail.eventName }}"
+            },
+            {
+               "title":"Event Description",
+               "value":"{% if event.detail.eventName == "CreateUser" %}
+                        {{ "User Name " }} {{ event.detail.requestParameters.userName }} {{ " created on account " }} {{ account }}
+                        {% elif event.detail.eventName == "DeleteUser" %}
+                        {{ "User Name " }} {{ event.detail.requestParameters.userName }} {{ " deleted on account " }} {{ account }}
+                        {% elif event.detail.eventName == "AttachUserPolicy" %}
+                        {{ event.detail.requestParameters.policyArn }} {{ "attached to user " }} {{ event.detail.requestParameters.userName }} {{ " on account " }} {{ account }}
+                        {% elif event.detail.eventName == "DetachUserPolicy" %}
+                        {{ event.detail.requestParameters.policyArn }} {{ "detached from user " }} {{ event.detail.requestParameters.userName }} {{ " on account " }} {{ account }}
+                        {% elif event.detail.eventName == "PutUserPolicy" %}
+                        {{ event.detail.requestParameters.policyName }} {{ "put to user " }} {{ event.detail.requestParameters.userName }} {{ " on account " }} {{ account }}
+                        {% elif event.detail.eventName == "DeleteUserPolicy" %}
+                        {{ event.detail.requestParameters.policyName }} {{ "deleted from user " }} {{ event.detail.requestParameters.userName }} {{ " on account " }} {{ account }}
+                        {% endif %}"
+            },
+            {
+               "title":"AWS Account",
+               "value":"{{ account }}"
+            },
+            {
+               "title":"User Identity Arn",
+               "value":"{{ event.detail.userIdentity.arn }}"
+            },
+            {
+               "title":"Changed by",
+               "value":"{{ event.detail.userIdentity.sessionContext.sessionIssuer.userName }}"
+            },
+            {
+               "title":"Source IP",
+               "value":"{{ event.detail.sourceIPAddress }}"
+            },
+            {
+               "title":"User Agent",
+               "value":"{{ event.detail.userAgent }}"
+            }
+         ]
+      }
+   ],
+   {%- if not recipient.startswith('https://') %}
+   "channel":"{{ recipient }}",
+   {%- endif -%}
+   "username":"BigBrother"
+}

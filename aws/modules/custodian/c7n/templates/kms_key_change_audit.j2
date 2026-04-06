@@ -1,0 +1,43 @@
+{
+   "attachments":[
+      {
+         "fallback":"Cloud Custodian Policy Violation",
+         "title":"KMS key Audit",
+         "color":"danger",
+         "fields":[
+            {
+               "title":"KMS Key ID",
+               "value":"{{ event.detail.requestParameters.keyId }}"
+            },
+            {
+               "title":"Event Name",
+               "value":"{{ event.detail.eventName }}"
+            },
+            {
+               "title":"AWS Account",
+               "value":"{{ account }}"
+            },
+            {
+               "title":"User Identity Arn",
+               "value":"{{ event.detail.userIdentity.arn }}"
+            },
+            {
+               "title":"User Name",
+               "value":"{{ event.detail.userIdentity.sessionContext.sessionIssuer.userName }}"
+            },
+            {
+               "title":"Source IP",
+               "value":"{{ event.detail.sourceIPAddress }}"
+            },
+            {
+               "title":"User Agent",
+               "value":"{{ event.detail.userAgent }}"
+            }
+         ]
+      }
+   ],
+   {%- if not recipient.startswith('https://') %}
+   "channel":"{{ recipient }}",
+   {%- endif -%}
+   "username":"BigBrother"
+}

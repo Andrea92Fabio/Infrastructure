@@ -1,0 +1,43 @@
+{
+   "attachments":[
+      {
+         "fallback":"Cloud Custodian Policy Violation",
+         "title":"EBS Periodic Scan",
+         "color":"danger",
+         "fields":[
+            {
+               "title":"EBS Details",
+               "value":"{%- for resource in resources -%}
+                        {%- if resource.Attachments|length -%}
+                        {%- for item in resource.Attachments -%}
+                        {{ "EBS Volume ID: " }} {{ item.VolumeId }} {{ " attached to "}} {{ item.InstanceId }} {{ " as device "}} {{ item.Device }}{{ "\n" }}
+                        {%- endfor -%}
+                        {% else %}
+                        {{ "EBS Volume ID: " }} {{ resource.VolumeId }} {{ " AvailabilityZone: " }} {{ resource.AvailabilityZone }}{{ "\n" }}
+                        {% endif %}
+                        {%- endfor -%}"
+            },
+            {
+               "title":"Account",
+               "value":"{{ account }}"
+            },
+            {
+               "title":"Region",
+               "value":"{{ region }}"
+            },
+            {
+               "title":"Violation Description",
+               "value":"{{ action['violation_desc'] }}"
+            },
+            {
+               "title":"Action Description",
+               "value":"{{ action['action_desc'] }}"
+            }
+         ]
+      }
+   ],
+   {%- if not recipient.startswith('https://') %}
+   "channel":"{{ recipient }}",
+   {%- endif -%}
+   "username":"BigBrother"
+}

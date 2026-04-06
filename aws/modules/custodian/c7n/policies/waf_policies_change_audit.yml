@@ -1,0 +1,41 @@
+policies:
+  - name: waf-rules-change-audit
+    resource: aws.waf
+    description: |
+      Detect WAF rules change.
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: waf-regional.amazonaws.com
+          event: CreateWebACL
+          ids: 'requestParameters.name'
+        - source: waf-regional.amazonaws.com
+          event: UpdateWebACL
+          ids: 'requestParameters.webACLId'
+        - source: waf-regional.amazonaws.com
+          event: DeleteWebACL
+          ids: 'requestParameters.webACLId'
+        - source: waf-regional.amazonaws.com
+          event: AssociateWebACL
+          ids: 'requestParameters.webACLId'
+        - source: waf-regional.amazonaws.com
+          event: DisassociateWebACL
+          ids: 'requestParameters.resourceArn'
+      tags:
+        Custodian: "true"
+
+    actions:
+      - type: notify
+        slack_template: common_template
+        priority_header: '1'
+        violation_desc: |
+          WAF rules change
+        action_desc: |
+          Please make sure that this change is trusted and approved
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

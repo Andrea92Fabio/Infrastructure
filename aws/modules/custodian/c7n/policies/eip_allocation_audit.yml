@@ -1,0 +1,30 @@
+policies:
+  - name: eip-allocation-audit
+    resource: aws.network-addr
+    description: |
+      Detect Elastic IP allocation or association and notify the team.
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: ec2.amazonaws.com
+          event: AllocateAddress
+          ids: 'responseElements.publicIp'
+
+      tags:
+        Custodian: "true"
+
+    actions:
+      - type: notify
+        slack_template: eip_change_audit
+        priority_header: '1'
+        action_detected: |
+          EIP allocation event occured
+        action_desc: |
+          Please make sure the change is approved and trusted
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

@@ -1,0 +1,36 @@
+policies:
+  - name: sg-allow-from-everywhere
+    comment: |
+      Send Slack notification when a security group rule allow any IP on any port
+    resource: aws.security-group
+    filters:
+      - or:
+          - type: ingress
+            Cidr:
+              value: "0.0.0.0/0"
+          - type: ingress
+            CidrV6:
+              value: "::/0"
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: ec2.amazonaws.com
+          event: AuthorizeSecurityGroupIngress
+          ids: "requestParameters.groupId"
+      tags:
+        Custodian: "true"
+    actions:
+      - type: notify
+        slack_template: sg_rules_change_audit
+        priority_header: '1'
+        violation_desc: |
+          Security group rule allowing traffic from everywhere
+        action_desc: |
+          If possible, make sure to allow only trusted IPs
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

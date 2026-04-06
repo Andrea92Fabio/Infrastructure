@@ -1,0 +1,49 @@
+{
+   "attachments":[
+      {
+         "fallback":"Cloud Custodian Policy Violation",
+         "title":"S3 Bucket Change Audit",
+         "color":"danger",
+         "fields":[
+            {
+               "title":"S3 Resource(s)",
+               "value":"{%- for resource in resources -%}
+                        {{ format_resource(resource, policy['resource']) }}
+                        {%- endfor -%}"
+            },
+            {
+               "title":"Event Name",
+               "value":"{{ event.detail.eventName }}"
+            },
+            {
+               "title":"AWS Account",
+               "value":"{{ account }}"
+            },
+            {
+               "title":"Violation Description",
+               "value":"{{ action['violation_desc'] }}"
+            },
+            {
+               "title":"Action Description",
+               "value":"{{ action['action_desc'] }}"
+            },
+            {
+               "title":"User Identity Arn",
+               "value":"{{ event.detail.userIdentity.arn }}"
+            },
+            {
+               "title":"Changed by",
+               "value":"{{ event.detail.userIdentity.sessionContext.sessionIssuer.userName }}"
+            },
+            {
+               "title":"Source IP",
+               "value":"{{ event.detail.sourceIPAddress }}"
+            }
+         ]
+      }
+   ],
+   {%- if not recipient.startswith('https://') %}
+   "channel":"{{ recipient }}",
+   {%- endif -%}
+   "username":"BigBrother"
+}

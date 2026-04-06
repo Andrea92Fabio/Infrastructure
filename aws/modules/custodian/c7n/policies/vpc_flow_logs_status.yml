@@ -1,0 +1,41 @@
+policies:
+  - name: vpc-flowlogs-enabled
+    resource: aws.vpc
+    description: |
+      Cloud Custodian VPC flowLogs status
+    comment: |
+      Send Slack notification if VPC flowlogs is disabled
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 hour)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    filters:
+      - and:
+          - flow-logs
+          - or:
+              - type: value
+                key: "{ec2_excluded_tag}"
+                value: absent
+              - type: value
+                key: "{ec2_excluded_tag}"
+                op: not-in
+                value_from:
+                  url: "{configuration_file_url}"
+                  format: json
+                  expr: '"{environment}".ignore_ec2_containing_tags[*] || `[]`'
+    actions:
+      - type: notify
+        slack_template: common_template
+        priority_header: '1'
+        violation_desc: |
+          VPC flow-logs is disabled
+        action_desc: |
+          Please enable flow-logs
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

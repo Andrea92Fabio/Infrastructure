@@ -1,0 +1,47 @@
+---
+parameters:
+  - name: workingDirectory
+    type: string
+  - name: envName
+    type: string
+  - name: backendBucket
+    type: string
+  - name: backendKey
+    type: string
+  - name: backendRegion
+    type: string
+    default: eu-south-1
+
+jobs:
+  - job: Destroy_${{ replace(parameters.envName, '-', '_') }}
+    displayName: "Destroy: ${{ parameters.envName }}"
+    pool:
+      vmImage: 'ubuntu-latest'
+    steps:
+      - checkout: self
+
+      - template: install-tools.yml
+
+      - script: terraform -version
+        displayName: "Terraform Version"
+
+      - script: |
+          terraform init \
+            -backend-config="bucket=${{ parameters.backendBucket }}" \
+            -backend-config="key=${{ parameters.backendKey }}" \
+            -backend-config="region=${{ parameters.backendRegion }}"
+        displayName: "Terraform Init"
+        workingDirectory: ${{ parameters.workingDirectory }}
+        env:
+          AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+          AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+
+      - script: |
+          set -euxo pipefail
+          terraform destroy -auto-approve -input=false -no-color \
+            -var-file=${{ parameters.envName }}.tfvars
+        displayName: "Terraform Destroy"
+        workingDirectory: ${{ parameters.workingDirectory }}
+        env:
+          AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+          AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)

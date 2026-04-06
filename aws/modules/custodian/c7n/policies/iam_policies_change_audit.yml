@@ -1,0 +1,43 @@
+policies:
+  - name: iam-policy-change-audit
+    resource: aws.iam-policy
+
+    description: |
+      Cloud Custodian IAM Policy Audit
+    comment: |
+      Send Slack notification if IAM policy updated or deleted
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+
+      events:
+        - source: iam.amazonaws.com
+          event: CreatePolicy
+          ids: 'responseElements.policy.arn'
+        - source: iam.amazonaws.com
+          event: DeletePolicy
+          ids: 'requestParameters.policyArn'
+        - source: iam.amazonaws.com
+          event: CreatePolicyVersion
+          ids: 'requestParameters.policyArn'
+        - source: iam.amazonaws.com
+          event: DeletePolicyVersion
+          ids: 'requestParameters.policyArn'
+
+      tags:
+        Custodian: "true"
+
+    actions:
+      - type: notify
+        slack_template: iam_policy_change_audit
+        priority_header: '1'
+        violation_desc: |
+          An event occured on IAM policy
+        action_desc: |
+          Please make sure that this change is trusted and approved
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

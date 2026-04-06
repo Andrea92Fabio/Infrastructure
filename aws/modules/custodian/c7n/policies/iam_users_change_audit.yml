@@ -1,0 +1,46 @@
+policies:
+  - name: iam-users-change-audit
+    resource: aws.iam-user
+    description: |
+      Cloud Custodian IAM users creation monitoring
+    comment: |
+      Send Slack notification if IAM user created or deleted or policies attached / detached
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: iam.amazonaws.com
+          event: CreateUser
+          ids: 'requestParameters.userName'
+        - source: iam.amazonaws.com
+          event: DeleteUser
+          ids: 'requestParameters.userName'
+        - source: iam.amazonaws.com
+          event: AttachUserPolicy
+          ids: 'requestParameters.userName'
+        - source: iam.amazonaws.com
+          event: DetachUserPolicy
+          ids: 'requestParameters.userName'
+        - source: iam.amazonaws.com
+          event: PutUserPolicy
+          ids: 'requestParameters.userName'
+        - source: iam.amazonaws.com
+          event: DeleteUserPolicy
+          ids: 'requestParameters.userName'
+      tags:
+        Custodian: "true"
+
+    actions:
+      - type: notify
+        slack_template: iam_user_change_audit
+        priority_header: '1'
+        violation_desc: |
+          An event was generated for IAM user
+        action_desc: |
+          Please make sure that this change is trusted and approved
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

@@ -1,0 +1,248 @@
+---
+name: $(Date:yyyyMMdd).$(Rev:r)
+
+trigger:
+  branches:
+    include:
+      - main
+      - 'feature/*'
+
+pr:
+  branches:
+    include:
+      - '*'
+
+variables:
+  - group: aws-credentials
+  - group: custodian-config
+
+parameters:
+  - name: EnableNetworkingDev
+    type: boolean
+    default: true
+  - name: EnableKMSDev
+    type: boolean 
+    default: true
+  - name: EnableECRDev
+    type: boolean
+    default: true
+  - name: EnableEksDev
+    type: boolean
+    default: true
+  - name: EnableRdsDev
+    type: boolean
+    default: true
+  - name: EnableCustodianScan
+    type: boolean
+    default: false
+  - name: CustodianTargetEnvironment
+    type: string
+    default: all
+  - name: EnableNlbIngressDev
+    type: boolean
+    default: false
+  - name: EnableAlbDev
+    type: boolean
+    default: false
+  - name: EnableAlbIngressDev
+    type: boolean
+    default: false
+
+stages:
+  - stage: Networking_Dev
+    displayName: "Layer: networking (decyda-dev)"
+    condition: and(succeeded(), eq(${{ parameters.EnableNetworkingDev }}, true))
+    jobs:
+      - template: templates/terraform-steps.yml
+        parameters:
+          workingDirectory: environments/decyda/networking
+          envName: decyda_dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: network.tfstate
+          backendRegion: eu-south-1
+
+  - stage: KMS_Dev
+    displayName: "Layer: KMS (Decyda Dev)"
+    condition: and(succeeded(), eq(${{ parameters.EnableKMSDev }}, true))
+    jobs:
+      - template: templates/terraform-steps.yml
+        parameters:
+          workingDirectory: environments/decyda/kms
+          envName: decyda-kms-dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: kms.tfstate
+          backendRegion: eu-south-1
+
+  - stage: ECR_Dev
+    displayName: "Layer: ECR"
+    condition: and(succeeded(), eq(${{ parameters.EnableECRDev }}, true))
+    jobs:
+      - template: templates/terraform-steps.yml
+        parameters:
+          workingDirectory: environments/decyda/ecr
+          envName: decyda-ecr-dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: ecr.tfstate
+          backendRegion: eu-south-1
+
+  - stage: EKS_Dev
+    displayName: "Layer: eks (decyda-k8s-dev)"
+    dependsOn: Networking_Dev
+    condition: and(in(dependencies.Networking_Dev.result, 'Succeeded','Skipped'), eq(${{ parameters.EnableEksDev }}, true))
+    jobs:
+      - template: templates/terraform-steps.yml
+        parameters:
+          workingDirectory: environments/decyda/eks_cluster
+          envName:  decyda-k8s-dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: eks_cluster.tfstate
+          backendRegion: eu-south-1
+
+  - stage: NLB_Ingress_Dev
+    displayName: "Layer: Ingress (NGINX via NLB) — decyda-dev"
+    dependsOn:
+      - Networking_Dev
+      - EKS_Dev
+    condition: and(
+     eq(${{ parameters.EnableNlbIngressDev }}, true),
+     in(dependencies.Networking_Dev.result, 'Succeeded','SucceededWithIssues','Skipped'),
+     in(dependencies.EKS_Dev.result,        'Succeeded','SucceededWithIssues','Skipped')
+     )
+    jobs:
+     - template: templates/terraform-steps.yml
+       parameters:
+         workingDirectory: environments/decyda/nlb-ingress
+         envName: decyda-nlb-dev
+         backendBucket: decyda-networking-dev-terraform-state
+         backendKey: nlb_ingress.tfstate
+         backendRegion: eu-south-1
+
+  - stage: ALB_Dev
+    displayName: "Layer: ALB"
+    dependsOn:
+      - Networking_Dev
+      - EKS_Dev
+    condition: and(
+      eq(${{ parameters.EnableAlbDev }}, true),
+      in(dependencies.Networking_Dev.result, 'Succeeded','SucceededWithIssues','Skipped'),
+      in(dependencies.EKS_Dev.result,        'Succeeded','SucceededWithIssues','Skipped')
+     )
+    jobs:
+      - template: templates/terraform-steps.yml
+        parameters:
+          workingDirectory: environments/decyda/alb-http
+          envName: decyda-alb-dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: alb.tfstate
+          backendRegion: eu-south-1
+
+# ===================== ALB→EKS (DISABLED) =====================
+# We use NLB for EKS. ALB is reserved for future non-EKS services.
+# The TargetGroupBinding step is intentionally disabled.
+# To re-enable, restore this block without the leading '#'.
+
+# - stage: Ingress_Dev
+#    displayName: "Ingress (NGINX + TargetGroupBinding)"
+#    dependsOn: ALB_Dev
+#    condition: and(
+#     eq(${{ parameters.EnableAlbIngressDev }}, true),
+#     in(dependencies.ALB_Dev.result, 'Succeeded','SucceededWithIssues','Skipped')
+#      )
+#    jobs:
+#      - job: ApplyIngress
+#        displayName: "Apply Dynamic TargetGroupBinding"
+#        pool:
+#          vmImage: 'ubuntu-latest'
+#        steps:
+#          - template: templates/ingress-steps.yml
+#            parameters:
+#              clusterName: decyda-dev-eks
+#              region: eu-south-1
+#              albPath: environments/decyda/alb-http
+
+  - stage: Rds_Dev
+    displayName: "Layer: RDS (decyda-k8s-dev)"
+    dependsOn: Networking_Dev
+    condition: and(in(dependencies.Networking_Dev.result, 'Succeeded','Skipped'), eq(${{ parameters.EnableRdsDev }}, true))
+    jobs:
+      - template: templates/terraform-steps.yml
+        parameters:
+          workingDirectory:  environments/decyda/rds
+          envName: decyda-dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: rds_mariadb.tfstate
+          backendRegion: eu-south-1
+
+  - stage: Custodian_Scan
+    displayName: "Custodian scan"
+    # Toggleable stage; runs only when enabled
+    condition: and(succeeded(), eq(${{ parameters.EnableCustodianScan }}, true))
+    jobs:
+      - job: RunCustodian
+        displayName: "Install and run Cloud Custodian"
+        pool:
+          vmImage: 'ubuntu-latest'
+
+        steps:
+          # Ensure repo is available for scripts/policies
+          - checkout: self
+            fetchDepth: 1
+
+          # Provide Python for installing custodian tooling
+          - task: UsePythonVersion@0
+            displayName: "Use Python 3.x"
+            inputs:
+              versionSpec: '3.x'
+              addToPath: true
+
+          # Install c7n, c7n-org, c7n-mailer with pinned versions
+          - script: |
+              chmod +x aws/modules/custodian/c7n/scripts/install_custodian.sh
+              aws/modules/custodian/c7n/scripts/install_custodian.sh
+            displayName: "Install c7n, c7n-org, c7n-mailer"
+
+          # Run custodian: validate policies, (optionally) update mailer, deploy, then upload logs
+          - script: |
+              chmod +x aws/modules/custodian/c7n/scripts/run_custodian.sh
+              # Neutral pipeline env vars for timestamping and external policies path
+              export PIPELINE_START_TIME=$(date +%s000)
+              if [ "${EXTERNAL_POLICIES}" = "true" ]; then
+                export PIPELINE_EXTERNAL_POLICIES_DIR="$(Build.SourcesDirectory)/ExternalPolicies"
+              fi
+              aws/modules/custodian/c7n/scripts/run_custodian.sh
+            displayName: "Run custodian scan"
+            env:
+              # AWS credentials and region
+              AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+              AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+              AWS_SESSION_TOKEN: $(AWS_SESSION_TOKEN)
+              AWS_DEFAULT_REGION: $(AWS_REGION)
+
+              # Environment targeting
+              ENVIRONMENT: $(ENVIRONMENT_NAME)
+              TARGET_ENVIRONMENT: ${{ parameters.CustodianTargetEnvironment }}
+
+              # Account configuration from pipeline variables
+              CUSTODIAN_ACCOUNT_IDS: $(CUSTODIAN_ACCOUNT_IDS)
+              CUSTODIAN_ACCOUNT_NAMES: $(CUSTODIAN_ACCOUNT_NAMES)
+              CUSTODIAN_ACCOUNT_ENVIRONMENTS: $(CUSTODIAN_ACCOUNT_ENVIRONMENTS)
+
+              # Optional: use policies from external repo
+              EXTERNAL_POLICIES: $(EXTERNAL_POLICIES)
+
+          # Package Custodian outputs as build artifacts for download
+          - script: |
+              set -e
+              mkdir -p "$(Build.ArtifactStagingDirectory)/custodian"
+              # Copy whatever the script produced locally
+              if [ -d "/tmp/output" ]; then
+                cp -R /tmp/output/* "$(Build.ArtifactStagingDirectory)/custodian/" || true
+              fi
+            displayName: "Stage Custodian outputs for artifacts"
+
+          - task: PublishBuildArtifacts@1
+            displayName: "Publish Custodian artifacts"
+            inputs:
+              PathtoPublish: "$(Build.ArtifactStagingDirectory)/custodian"
+              ArtifactName: "custodian-outputs"
+              publishLocation: "Container"

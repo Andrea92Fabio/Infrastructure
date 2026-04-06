@@ -1,0 +1,142 @@
+---
+name: $(Date:yyyyMMdd).$(Rev:r)
+trigger: none
+pr: none
+
+variables:
+  - group: aws-credentials
+
+# For this destroy pipeline we want all the parameters disabled so we do not destroy anything
+# If adding a new component also please set a parameter here and consider to destroy it
+parameters:
+
+  - name: DestroyNLBIngressDev
+    type: boolean
+    default: false
+  - name: DestroyAlbIngressDev
+    type: boolean
+    default: false
+  - name: DestroyAlbDev
+    type: boolean
+    default: false
+  - name: DestroyEksDev
+    type: boolean
+    default: false
+  - name: DestroyRdsDev
+    type: boolean
+    default: false
+  - name: DestroyNetworkingDev
+    type: boolean
+    default: false
+  - name: DestroyECRDev
+    type: boolean
+    default: false
+
+stages:
+# Destroy the NLB ingress before EKS so Helm releases and NLB are removed while cluster exists
+  - stage: NLB_Ingress_Dev_Destroy
+    displayName: "Destroy: NLB Ingress (decyda-dev)"
+    condition: eq(${{ parameters.DestroyNLBIngressDev }}, true)
+    jobs:
+      - template: templates/terraform-destroy-steps.yml
+        parameters:
+          workingDirectory: environments/decyda/nlb-ingress
+          envName: decyda-nlb-dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: nlb_ingress.tfstate
+          backendRegion: eu-south-1
+
+  # ===================== ALB→EKS (DISABLED) =====================
+#  - stage: ALB_Ingress_Dev_Destroy
+#   displayName: "Destroy: Ingress (TargetGroupBinding)"
+#    condition: eq(${{ parameters.DestroyAlbIngressDev }}, true)
+#    jobs:
+#      - job: DeleteTGB
+#        displayName: "kubectl delete TargetGroupBinding"
+#        pool:
+#          vmImage: 'ubuntu-latest'
+#        steps:
+#          - checkout: self
+#          - template: templates/install-tools.yml
+
+#          - script: |
+#              set -euo pipefail
+#              echo "Updating kubeconfig for decyda-dev-eks..."
+#              aws eks update-kubeconfig --name decyda-dev-eks --region eu-south-1
+
+#              echo "Deleting TargetGroupBinding..."
+#              kubectl delete targetgroupbinding -n ingress-nginx nginx-tgb --ignore-not-found
+
+#              echo "Verifying cleanup..."
+#              kubectl -n ingress-nginx get targetgroupbinding || true
+#              echo "TargetGroupBinding cleanup complete"
+#            displayName: "Delete TargetGroupBinding"
+#            env:
+#              AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+#              AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+#              AWS_DEFAULT_REGION: eu-south-1
+
+  - stage: ALB_Dev_Destroy
+    displayName: "Destroy: ALB (decyda-dev)"
+    condition: eq(${{ parameters.DestroyAlbDev }}, true)
+    jobs:
+      - template: templates/terraform-destroy-steps.yml
+        parameters:
+          workingDirectory: environments/decyda/alb-http
+          envName: decyda-alb-dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: alb.tfstate
+          backendRegion: eu-south-1
+
+  # Only destroy EKS if explicitly requested
+  - stage: EKS_Dev_Destroy
+    displayName: "Destroy: eks (decyda-k8s-dev)"
+    dependsOn:
+      - NLB_Ingress_Dev_Destroy
+    condition: eq(${{ parameters.DestroyEksDev }}, true)
+    jobs:
+      - template: templates/terraform-destroy-steps.yml
+        parameters:
+          workingDirectory: environments/decyda/eks_cluster
+          envName:  decyda-k8s-dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: eks_cluster.tfstate
+          backendRegion: eu-south-1
+
+  # Only destroy RDS if explicitely asked
+  - stage: Rds_Dev_Destroy
+    displayName: "Destroy: RDS (decyda-dev)"
+    condition: eq(${{ parameters.DestroyRdsDev }}, true)
+    jobs:
+      - template: templates/terraform-destroy-steps.yml
+        parameters:
+          workingDirectory: environments/decyda/rds
+          envName: decyda-dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: rds_mariadb.tfstate
+          backendRegion: eu-south-1
+
+  # Only destroy network if explicitely asked
+  - stage: Networking_Dev_Destroy
+    displayName: "Destroy: networking (decyda-dev)"
+    condition: eq(${{ parameters.DestroyNetworkingDev }}, true)
+    jobs:
+      - template: templates/terraform-destroy-steps.yml
+        parameters:
+          workingDirectory: environments/decyda/networking
+          envName: decyda_dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: network.tfstate
+          backendRegion: eu-south-1
+
+  - stage: ECR_Dev_Destroy
+    displayName: "Destroy: ECR (decyda-dev)"
+    condition: eq(${{ parameters.DestroyECRDev }}, true)
+    jobs:
+      - template: templates/terraform-destroy-steps.yml
+        parameters:
+          workingDirectory: environments/decyda/ecr
+          envName: decyda_ecr_dev
+          backendBucket: decyda-networking-dev-terraform-state
+          backendKey: ecr.tfstate
+          backendRegion: eu-south-1

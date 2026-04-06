@@ -1,0 +1,134 @@
+policies:
+  - name: iam-user-inactive
+    resource: aws.iam-user
+    description: |
+      Detect IAM Users that are inactive
+    comment: |
+      Send Slack notification if IAM user has no recorded access in the last 180 days
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 day)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    filters:
+      - not:
+          - or:
+              - type: value
+                key: Arn
+                value: 'arn:aws:iam::{account_id}:root'
+              - and:
+                  - type: credential
+                    key: password_enabled
+                    value: true
+                  - type: credential
+                    key: password_last_used
+                    value: present
+                  - type: credential
+                    key: password_last_used
+                    op: less-than
+                    value_type: age
+                    value: 180
+              - and:
+                  - type: credential
+                    key: access_keys.active
+                    value: true
+                  - type: credential
+                    key: access_keys.last_used_date
+                    value: present
+                  - type: credential
+                    key: access_keys.last_used_date
+                    op: less-than
+                    value_type: age
+                    value: 180
+      - type: value
+        key: UserName
+        op: not-in
+        value_from:
+          url: "{configuration_file_url}"
+          format: json
+          expr: '"{environment}".ignore_inactive_users[*] || `[]`'
+    actions:
+      - type: notify
+        template: slack_default
+        priority_header: '3'
+        violation_desc: |
+          Inactive IAM user
+        action_desc: |
+          No action, please check if user can be deleted
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"
+  - name: iam-user-has-no-permissions-boundary
+    resource: aws.iam-user
+    description: |
+      Detect IAM Users that have no permissions boundary
+    comment: |
+      Send Slack notification if IAM user has no permissions boundary
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 day)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    filters:
+      - not:
+          - type: value
+            key: Arn
+            value: 'arn:aws:iam::{account_id}:root'
+      - type: value
+        key: PermissionsBoundary.PermissionsBoundaryArn
+        value: absent
+      - type: value
+        key: UserName
+        op: not-in
+        value_from:
+          url: "{configuration_file_url}"
+          format: json
+          expr: '"{environment}".ignore_users_without_permission_boundary[*] || `[]`'
+    actions:
+      - type: notify
+        template: slack_default
+        priority_header: '2'
+        violation_desc: |
+          IAM user has no permissions boundary
+        action_desc: |
+          No action, please update the user to specify permissions boundary
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"
+  - name: iam-user-has-inline-policy-attached
+    resource: aws.iam-user
+    description: |
+      Detect IAM Users that have inline policy attached
+    comment: |
+      Send Slack notification if IAM user has an inline policy attached
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 day)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    filters:
+      - type: has-inline-policy
+        value: true
+    actions:
+      - type: notify
+        template: slack_default
+        priority_header: '2'
+        violation_desc: |
+          IAM User has an inline policy attached
+        action_desc: |
+          Please make sure that this policy is correct, trusted and moved to a group attachment
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

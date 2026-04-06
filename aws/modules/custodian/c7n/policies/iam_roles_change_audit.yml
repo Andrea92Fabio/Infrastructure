@@ -1,0 +1,49 @@
+policies:
+  - name: iam-role-change-audit
+    resource: aws.iam-role
+    description: |
+      Cloud Custodian IAM Role monitoring
+    comment: |
+      Send Slack notification if IAM role created, updated or deleted
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: iam.amazonaws.com
+          event: CreateRole
+          ids: 'requestParameters.roleName'
+        - source: iam.amazonaws.com
+          event: DeleteRole
+          ids: 'requestParameters.roleName'
+        - source: iam.amazonaws.com
+          event: UpdateAssumeRolePolicy
+          ids: 'requestParameters.roleName'
+        - source: iam.amazonaws.com
+          event: PutRolePolicy
+          ids: 'requestParameters.roleName'
+        - source: iam.amazonaws.com
+          event: AttachRolePolicy
+          ids: 'requestParameters.roleName'
+        - source: iam.amazonaws.com
+          event: DetachRolePolicy
+          ids: 'requestParameters.roleName'
+        - source: iam.amazonaws.com
+          event: DeleteRolePolicy
+          ids: 'requestParameters.roleName'
+      tags:
+        Custodian: "true"
+
+    actions:
+      - type: notify
+        slack_template: iam_role_change_audit
+        priority_header: '1'
+        violation_desc: |
+          IAM role change
+        action_desc: |
+          Please make sure that this change is trusted and approved
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

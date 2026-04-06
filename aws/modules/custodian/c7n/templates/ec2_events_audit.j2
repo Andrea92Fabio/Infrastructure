@@ -1,0 +1,59 @@
+{
+   "attachments":[
+      {
+         "fallback":"Cloud Custodian Policy Violation",
+         "title":"EC2 Real Time Audit",
+         "color":"danger",
+         "fields":[
+            {
+                "title":"Event Name",
+                "value":"{{ event.detail.eventName }}{{ "\n" }}"
+            },
+            {
+                "title":"Instance ID(s)",
+                "value":"{%- for resource in resources -%}
+                         {{ "=================================================================" }}{{ "\n" }}{{ "Instance ID: " }} {{ resource.InstanceId }} {{ "\n" }}{{ "Instance Type: " }} {{ resource.InstanceType }} {{ "\n" }}{{ "VPC ID: " }} {{ resource.VpcId }} {{ "\n" }}{{ "Subnet ID: " }} {{ resource.SubnetId }} {{ "\n" }}
+                         {{ "\n" }}
+                         {%- endfor -%}"
+            },
+            {
+               "title":"Event Description",
+               "value":"{% if event.detail.eventName == "RunInstances" %}
+                        {{ "EC2 instance(s) created with non encrypted EBS volume(s): " }} {{ "\n" }}
+                        {%- for resource in resources -%}
+                        {%- for item in resource.BlockDeviceMappings -%}
+                        {{ "Instance ID: "}} {{ resource.InstanceId }} {{ " >>> " }} {{ "EBS volume ID: "}} {{ item.Ebs.VolumeId }} {{ "\n" }}
+                        {%- endfor -%}
+                        {%- endfor -%}
+                        {% elif event.detail.eventName == "AttachVolume" %}
+                        {{ "Non Encrypted EBS volume ID " }} {{ event.detail.requestParameters.volumeId }} {{ " attached to instance " }} {{ event.detail.requestParameters.InstanceId }} {{ " as device " }} {{ event.detail.requestParameters.device }}
+                        {% endif %}"
+            },
+            {
+               "title":"AWS Account",
+               "value":"{{ account }}"
+            },
+            {
+               "title":"User Identity Arn",
+               "value":"{{ event.detail.userIdentity.arn }}"
+            },
+            {
+               "title":"User Name",
+               "value":"{{ event.detail.userIdentity.sessionContext.sessionIssuer.userName }}"
+            },
+            {
+               "title":"Source IP",
+               "value":"{{ event.detail.sourceIPAddress }}"
+            },
+            {
+               "title":"User Agent",
+               "value":"{{ event.detail.userAgent }}"
+            }
+         ]
+      }
+   ],
+   {%- if not recipient.startswith('https://') %}
+   "channel":"{{ recipient }}",
+   {%- endif -%}
+   "username":"BigBrother"
+}

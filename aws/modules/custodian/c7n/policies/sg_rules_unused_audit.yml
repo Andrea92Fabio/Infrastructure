@@ -1,0 +1,52 @@
+policies:
+  - name: security-group-unused
+    resource: aws.security-group
+    description: |
+      Detect VPC network security groups that are not in use
+    comment: |
+      Send Slack notification with unused and non default security group list
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 hour)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    filters:
+      - unused
+      - type: value
+        key: 'GroupName'
+        op: not-equal
+        value: 'default'
+      - type: value
+        key: 'GroupName'
+        op: not-in
+        value_from:
+          url: "{configuration_file_url}"
+          format: json
+          expr: '"{environment}".ignore_unused_security_groups[*] || `[]`'
+      - or:
+          - type: value
+            key: 'tag:Name'
+            value: absent
+          - type: value
+            key: 'tag:Name'
+            op: not-in
+            value_from:
+              url: "{configuration_file_url}"
+              format: json
+              expr: '"{environment}".ignore_unused_security_groups[*] || `[]`'
+    actions:
+      - type: notify
+        slack_template: common_template
+        priority_header: '1'
+        subject: 'Security groups unused'
+        violation_desc: |
+          Security group unused
+        action_desc: |
+          Please remove unused security groups
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

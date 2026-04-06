@@ -1,0 +1,47 @@
+policies:
+  # NOTE: iam-role-unused policy is not implemented here,
+  # because custodian does not detect all different types of usages and produces too many false positives
+
+  - name: iam-role-has-no-permissions-boundary
+    resource: aws.iam-role
+    description: |
+      Detect IAM Roles that have no permissions boundary
+    comment: |
+      Send Slack notification if IAM role has no permissions boundary
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 day)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    filters:
+      - not:
+          # Filter out service roles created by AWS
+          - type: value
+            key: Path
+            op: regex
+            value: '^/aws-service-role/.*'
+      - type: value
+        key: PermissionsBoundary.PermissionsBoundaryArn
+        value: absent
+      - type: value
+        key: RoleName
+        op: not-in
+        value_from:
+          url: "{configuration_file_url}"
+          format: json
+          expr: '"{environment}".ignore_roles_without_permission_boundary[*] || `[]`'
+    actions:
+      - type: notify
+        template: slack_default
+        priority_header: '2'
+        violation_desc: |
+          IAM role has no permissions boundary
+        action_desc: |
+          No action, please update the role to specify permissions boundary
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

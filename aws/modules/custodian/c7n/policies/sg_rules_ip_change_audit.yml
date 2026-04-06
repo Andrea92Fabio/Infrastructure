@@ -1,0 +1,37 @@
+policies:
+  - name: security-groups-rules-change-audit
+    resource: aws.security-group
+    description: |
+      Detect changes in security group ingress/egress.
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: ec2.amazonaws.com
+          event: AuthorizeSecurityGroupIngress
+          ids: "requestParameters.groupId"
+        - source: ec2.amazonaws.com
+          event: AuthorizeSecurityGroupEgress
+          ids: "requestParameters.groupId"
+        - source: ec2.amazonaws.com
+          event: RevokeSecurityGroupIngress
+          ids: "requestParameters.groupId"
+        - source: ec2.amazonaws.com
+          event: RevokeSecurityGroupEgress
+          ids: "requestParameters.groupId"
+      tags:
+        Custodian: "true"
+    actions:
+      - type: notify
+        slack_template: sg_rules_change_audit
+        priority_header: '1'
+        violation_desc: |
+          An IP and/or port has changed in the security group.
+        action_desc: |
+          Please make sure that the ip and/or port change is trusted and approved.
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

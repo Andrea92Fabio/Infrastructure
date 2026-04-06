@@ -1,0 +1,48 @@
+policies:
+  - name: nacl-rules-change-audit
+    resource: aws.network-acl
+
+    description: |
+      Cloud Custodian NACL audit
+    comment: |
+      Send Slack notification when NACL config change
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+
+      events:
+        - source: ec2.amazonaws.com
+          event: CreateNetworkAcl
+          ids: 'responseElements.networkAcl.networkAclId'
+        - source: ec2.amazonaws.com
+          event: DeleteNetworkAcl
+          ids: 'requestParameters.networkAclId'
+        - source: ec2.amazonaws.com
+          event: CreateNetworkAclEntry
+          ids: 'requestParameters.networkAclId'
+        - source: ec2.amazonaws.com
+          event: DeleteNetworkAclEntry
+          ids: 'requestParameters.networkAclId'
+        - source: ec2.amazonaws.com
+          event: ReplaceNetworkAclEntry
+          ids: 'requestParameters.networkAclId'
+        - source: ec2.amazonaws.com
+          event: ReplaceNetworkAclAssociation
+          ids: 'requestParameters.networkAclId'
+
+      tags:
+        Custodian: "true"
+    actions:
+      - type: notify
+        slack_template: nacl_rules_change_audit
+        priority_header: '1'
+        violation_desc: |
+          An event was generated for Network ACL.
+        action_desc: |
+          Please make sure that this change is trusted and approved.
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

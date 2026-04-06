@@ -1,0 +1,113 @@
+policies:
+  - name: vpc-peering-cross-account-checker-real-time
+    resource: peering-connection
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: ec2.amazonaws.com
+          event: CreateVpcPeeringConnection
+          ids: 'responseElements.vpcPeeringConnection.vpcPeeringConnectionId'
+      timeout: 90
+      tags:
+        Custodian: "true"
+    description: |
+      When a new peering connection is created the Accepter and Requester account
+      numbers are compared and if they aren't both the same, then notify.
+    filters:
+      - not:
+          - and: # both requester and accepter are permitted
+              - or: # requester is the current account or allow-listed account
+                  - type: event
+                    key: "detail.responseElements.vpcPeeringConnection.requesterVpcInfo.ownerId"
+                    op: equal
+                    value: "{account_id}"
+                  - type: event
+                    key: "detail.responseElements.vpcPeeringConnection.requesterVpcInfo.ownerId"
+                    op: in
+                    value_from:
+                      url: "{configuration_file_url}"
+                      format: json
+                      expr: '"{environment}".allow_vpc_peering[*] || `[]`'
+              - or: # accepter is the current account or allow-listed account
+                  - type: event
+                    key: "detail.responseElements.vpcPeeringConnection.accepterVpcInfo.ownerId"
+                    op: equal
+                    value: "{account_id}"
+                  - type: event
+                    key: "detail.responseElements.vpcPeeringConnection.accepterVpcInfo.ownerId"
+                    op: in
+                    value_from:
+                      url: "{configuration_file_url}"
+                      format: json
+                      expr: '"{environment}".allow_vpc_peering[*] || `[]`'
+    actions:
+      - type: notify
+        slack_template: vpc_peering_audit
+        priority_header: '1'
+        violation_desc: |
+          New VPC Peering with another account detected
+        action_desc: |
+          Please make sure that this new VPC peering is trusted and approved
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"
+  - name: vpc-peering-cross-account-checker-pull
+    resource: peering-connection
+    description: |
+      Checks existing VPC Peering Connections to see if the Accepter
+      and Requester account numbers are not both the same account, then notify.
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 hour)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    filters:
+      - type: value
+        key: "Status.Code"
+        op: not-in
+        value: [ "deleted", "deleting", "expired", "failed", "rejected" ]
+      - not:
+          - and: # both requester and accepter are permitted
+              - or: # requester is the current account or allow-listed account
+                  - type: value
+                    key: "RequesterVpcInfo.OwnerId"
+                    op: equal
+                    value: "{account_id}"
+                  - type: value
+                    key: "RequesterVpcInfo.OwnerId"
+                    op: in
+                    value_from:
+                      url: "{configuration_file_url}"
+                      format: json
+                      expr: '"{environment}".allow_vpc_peering[*] || `[]`'
+              - or: # accepter is the current account or allow-listed account
+                  - type: value
+                    key: "AccepterVpcInfo.OwnerId"
+                    op: equal
+                    value: "{account_id}"
+                  - type: value
+                    key: "AccepterVpcInfo.OwnerId"
+                    op: in
+                    value_from:
+                      url: "{configuration_file_url}"
+                      format: json
+                      expr: '"{environment}".allow_vpc_peering[*] || `[]`'
+    actions:
+      - type: notify
+        slack_template: vpc_peering_audit
+        priority_header: '1'
+        violation_desc: |
+          Existing VPC Peering with another account detected
+        action_desc: |
+          Please make sure that this existing VPC peering is trusted and approved
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

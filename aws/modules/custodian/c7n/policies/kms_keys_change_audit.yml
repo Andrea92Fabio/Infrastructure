@@ -1,0 +1,47 @@
+policies:
+  - name: kms-key-change-audit
+    resource: aws.kms-key
+    description: |
+      Detect KMS key config change.
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: kms.amazonaws.com
+          event: PutKeyPolicy
+          ids: 'resources[].ARN'
+        - source: kms.amazonaws.com
+          event: CreateKey
+          ids: 'responseElements.keyMetadata.arn'
+        - source: kms.amazonaws.com
+          event: DeleteKey
+          ids: 'resources[].ARN'
+        - source: kms.amazonaws.com
+          event: ScheduleKeyDeletion
+          ids: 'responseElements.keyId'
+        - source: kms.amazonaws.com
+          event: CancelKeyDeletion
+          ids: 'resources[].ARN'
+        - source: kms.amazonaws.com
+          event: EnableKey
+          ids: 'resources[].ARN'
+        - source: kms.amazonaws.com
+          event: DisableKey
+          ids: 'resources[].ARN'
+      tags:
+        Custodian: "true"
+
+    actions:
+      - type: notify
+        slack_template: kms_key_change_audit
+        priority_header: '1'
+        violation_desc: |
+          KMS Key config change
+        action_desc: |
+          Please make sure that this change is trusted and approved
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

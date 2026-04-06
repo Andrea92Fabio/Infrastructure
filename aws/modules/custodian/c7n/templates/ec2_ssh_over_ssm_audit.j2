@@ -1,0 +1,42 @@
+{
+   "attachments":[
+      {
+         "fallback":"Cloud Custodian Policy Violation",
+         "title":"SSH over SSM connection detected",
+         "color":"danger",
+         "fields":[
+            {
+               "title": "Instance Name",
+               "value":"{%- for resource in resources -%}
+                        {%- for tag in resource.Tags -%}
+                        {%- if tag.Key == "Name" -%}
+                        {{ tag.Value }}{{ "\n" }}
+                        {%- endif -%}
+                        {%- endfor -%}
+                        {{ "\n" }}
+                        {%- endfor -%}"
+            },
+            {
+               "title":"Account",
+               "value":"{{ account }}"
+            },
+            {
+               "title":"Region",
+               "value":"{{ region }}"
+            },
+            {
+               "title":"Violation Description",
+               "value":"{{ action['violation_desc'] }}"
+            },
+            {
+               "title":"Action Description",
+               "value":"{{ action['action_desc'] }}"
+            }
+         ]
+      }
+   ],
+   {%- if not recipient.startswith('https://') %}
+   "channel":"{{ recipient }}",
+   {%- endif -%}
+   "username":"BigBrother"
+}

@@ -1,0 +1,37 @@
+policies:
+  - name: s3-bucket-creation-audit
+    resource: aws.s3
+    description: |
+      Detect an S3 bucket that is created without encryption, block public access and versionning.
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: s3.amazonaws.com
+          event: CreateBucket
+          ids: 'requestParameters.bucketName'
+      tags:
+        Custodian: "true"
+
+    actions:
+      - type: notify
+        slack_template: s3_bucket_creation_audit
+        priority_header: '1'
+        violation_desc: |
+          S3 bucket created with non compliant config
+        action_desc: |
+          Please make sure your bucket is encrypted and public access grant is blocked
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"
+
+    filters:
+      - or:
+          - type: bucket-encryption
+            state: False
+          # https://cloudcustodian.io/docs/aws/resources/s3.html#global-grants
+          # look for any S3 bucket with a global grant, *excluding* read for a bucket configured as a website
+          - type: global-grants

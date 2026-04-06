@@ -1,0 +1,33 @@
+policies:
+  - name: root-user-login-detected
+    resource: aws.account
+    description: |
+      Notifies Security and Cloud Admins teams on any AWS root user console logins
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - ConsoleLogin
+      tags:
+        Custodian: "true"
+    filters:
+      - type: event
+        key: "detail.userIdentity.type"
+        value_type: swap
+        op: in
+        value: Root
+    actions:
+      - type: notify
+        slack_template: common_template
+        priority_header: '1'
+        violation_desc: |
+          Root User Login Detected!
+        action_desc: |
+          Please investigate and if needed revoke the root user's session along with any other
+          restrictive actions if it's an unapproved root login
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

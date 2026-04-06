@@ -1,0 +1,118 @@
+policies:
+  - name: ec2-tag-compliance
+    resource: aws.ec2
+    description: |
+      Detect EC2 instances missing any of the required tags defined in config,
+      or fall back to the legacy static list if none are defined.
+    filters:
+      - State.Name: running
+      - type: value
+        key: Tags[].Key
+        op: difference
+        value_type: swap
+        value_from:
+          url: "{configuration_file_url}"
+          format: json
+          expr: >
+            "{environment}".required_ec2_tags
+            || `["Namespace","Name","Environment","Type","Version"]`
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 hour)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    actions:
+      - type: notify
+        template: ec2_periodic_audit
+        priority_header: '1'
+        violation_desc: |
+          Missing tag(s) on EC2 instance(s)
+        action_desc: |
+          Please add the missing tag(s) to the EC2 instance(s)
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"
+  - name: ec2-non-encrypted-attached-volume
+    resource: aws.ec2
+    filters:
+      - type: ebs
+        key: Encrypted
+        value: false
+      - or:
+          - type: value
+            key: "{ec2_excluded_tag}"
+            value: absent
+          - type: value
+            key: "{ec2_excluded_tag}"
+            op: not-in
+            value_from:
+              url: "{configuration_file_url}"
+              format: json
+              expr: '"{environment}".ignore_ec2_containing_tags[*] || `[]`'
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 hour)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    actions:
+      - type: notify
+        slack_template: ec2_periodic_audit
+        priority_header: '1'
+        violation_desc: |
+          Unencrypted EBS volume attached to EC2 instance
+        action_desc: |
+          Please make sure that your EBS volume is encrypted
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"
+  - name: ec2-require-encrypted-volumes
+    resource: aws.ec2
+    description: |
+      Detect new EC2 instances created with unencrypted EBS volumes.
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: ec2.amazonaws.com
+          event: RunInstances
+          ids: 'responseElements.instancesSet.items[].instanceId'
+        - source: ec2.amazonaws.com
+          event: AttachVolume
+          ids: 'requestParameters.instanceId'
+    filters:
+      - type: ebs
+        key: Encrypted
+        value: false
+      - or:
+          - type: value
+            key: "{ec2_excluded_tag}"
+            value: absent
+          - type: value
+            key: "{ec2_excluded_tag}"
+            op: not-in
+            value_from:
+              url: "{configuration_file_url}"
+              format: json
+              expr: '"{environment}".ignore_ec2_containing_tags[*] || `[]`'
+    actions:
+      - type: notify
+        slack_template: ec2_events_audit
+        priority_header: '1'
+        violation_desc: |
+          Non encrypted EBS volume attached to EC2 instance
+        action_desc: |
+          Please encrypt EBS volume with KMS
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

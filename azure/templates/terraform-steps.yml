@@ -1,0 +1,109 @@
+---
+parameters:
+  - name: workingDirectory
+    type: string
+  - name: envName
+    type: string
+  - name: backendBucket
+    type: string
+  - name: backendKey
+    type: string
+  - name: backendRegion
+    type: string
+    default: eu-south-1
+
+jobs:
+  - job: Terraform_${{ replace(parameters.envName, '-', '_') }}
+    pool:
+      vmImage: 'ubuntu-latest'
+    steps:
+      - checkout: self
+
+      - template: install-tools.yml
+
+      - script: |
+          set -e
+          echo "=== AWS Identity Check ==="
+          aws sts get-caller-identity
+        displayName: "AWS preflight"
+        env:
+          AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+          AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+          AWS_DEFAULT_REGION: ${{ parameters.backendRegion }}
+
+      - script: |
+          echo "=== Terraform Version ==="
+          terraform -version
+        displayName: "Log Terraform Version"
+
+      - script: |
+          echo "=== Terraform Format Check ==="
+          terraform fmt -check -recursive
+        displayName: "Terraform Format Check"
+        workingDirectory: ${{ parameters.workingDirectory }}
+
+      - script: |
+          echo "=== Terraform Lint (TFLint) ==="
+          tflint --chdir=${{ parameters.workingDirectory }} || true
+        displayName: "Terraform Lint"
+
+      - script: |
+          echo "=== Terraform Init ==="
+          terraform init \
+            -backend-config="bucket=${{ parameters.backendBucket }}" \
+            -backend-config="key=${{ parameters.backendKey }}" \
+            -backend-config="region=${{ parameters.backendRegion }}"
+        displayName: "Terraform Init"
+        workingDirectory: ${{ parameters.workingDirectory }}
+        env:
+          AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+          AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+          AWS_DEFAULT_REGION: ${{ parameters.backendRegion }}
+
+      - script: |
+          echo "=== Terraform Validate ==="
+          terraform validate
+        displayName: "Terraform Validate"
+        workingDirectory: ${{ parameters.workingDirectory }}
+        env:
+          AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+          AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+          AWS_DEFAULT_REGION: ${{ parameters.backendRegion }}
+
+      - script: |
+          echo "=== Terraform Plan ==="
+          set +e
+          terraform plan -input=false -no-color -detailed-exitcode \
+            -var-file=${{ parameters.envName }}.tfvars \
+            -out=tfplan
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "No changes."
+            exit 0
+          elif [ "$code" -eq 2 ]; then
+            echo "Changes present."
+            exit 0
+          else
+            echo "Terraform plan failed with exit code $code"
+            exit $code
+          fi
+        displayName: "Terraform Plan"
+        workingDirectory: ${{ parameters.workingDirectory }}
+        env:
+          AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+          AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+          AWS_DEFAULT_REGION: ${{ parameters.backendRegion }}
+
+      - script: |
+          echo "=== Terraform Apply ==="
+          terraform apply -input=false -no-color -auto-approve tfplan
+          echo "=== Terraform Outputs ==="
+          terraform output || true
+        displayName: "Terraform Apply"
+        workingDirectory: ${{ parameters.workingDirectory }}
+        condition: succeeded()
+        env:
+          AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+          AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+          AWS_DEFAULT_REGION: ${{ parameters.backendRegion }}

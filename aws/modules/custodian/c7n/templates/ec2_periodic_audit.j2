@@ -1,0 +1,34 @@
+{
+   "attachments":[
+      {
+         "fallback":"Cloud Custodian Policy Violation",
+         "title":"EC2 Periodic Audit",
+         "color":"danger",
+         "fields":[
+            {
+                "title":"Instance(s) Details",
+                "value":"{%- for resource in resources -%}
+                         {{ "Instance ID: " }} {{ resource.InstanceId }} {{ "\n" }}{{ "Instance Type: " }} {{ resource.InstanceType }} {{ "\n" }}{{ "VPC ID: " }} {{ resource.VpcId }} {{ "\n" }}{{ "Subnet ID: " }} {{ resource.SubnetId }} {{ "\n" }}
+                         {{ "\n" }}
+                         {%- endfor -%}"
+            },
+            {
+               "title":"AWS Account",
+               "value":"{{ account }}"
+            },
+            {
+               "title":"Violation Description",
+               "value":"{{ action['violation_desc'] }}"
+            },
+            {
+               "title":"Action Description",
+               "value":"{{ action['action_desc'] }}"
+            }
+         ]
+      }
+   ],
+   {%- if not recipient.startswith('https://') %}
+   "channel":"{{ recipient }}",
+   {%- endif -%}
+   "username":"BigBrother"
+}

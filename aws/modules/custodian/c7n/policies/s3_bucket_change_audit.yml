@@ -1,0 +1,56 @@
+policies:
+  - name: s3-bucket-change-audit
+    resource: aws.s3
+    description: |
+      Detect an S3 bucket that does not meet security compliance policies
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: s3.amazonaws.com
+          event: PutBucketReplication
+          ids: 'requestParameters.bucketName'
+        - source: s3.amazonaws.com
+          event: PutBucketEncryption
+          ids: 'requestParameters.bucketName'
+        - source: s3.amazonaws.com
+          event: PutBucketPolicy
+          ids: 'requestParameters.bucketName'
+        - source: s3.amazonaws.com
+          event: DeleteBucketEncryption
+          ids: 'requestParameters.bucketName'
+        - source: s3.amazonaws.com
+          event: DeleteBucketLifecycle
+          ids: 'requestParameters.bucketName'
+        - source: s3.amazonaws.com
+          event: DeleteBucketPolicy
+          ids: 'requestParameters.bucketName'
+        - source: s3.amazonaws.com
+          event: DeleteBucketPublicAccessBlock
+          ids: 'requestParameters.bucketName'
+        - source: s3.amazonaws.com
+          event: DeleteBucketReplication
+          ids: 'requestParameters.bucketName'
+        - source: s3.amazonaws.com
+          event: DeleteBucketTagging
+          ids: 'requestParameters.bucketName'
+        - source: s3.amazonaws.com
+          event: DeleteBucketWebsite
+          ids: 'requestParameters.bucketName'
+      tags:
+        Custodian: "true"
+
+    actions:
+      - type: notify
+        slack_template: slack_default
+        priority_header: '1'
+        violation_desc: |
+          S3 bucket config changes
+        action_desc: |
+          Please make sure that this change is trusted and approved
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

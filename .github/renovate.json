@@ -1,0 +1,7 @@
+{
+  "extends": ["config:recommended", ":semanticCommits", ":terraformAll"],
+  "timezone": "Europe/Rome",
+  "labels": ["dependencies", "renovate"],
+  "prHourlyLimit": 6,
+  "prConcurrentLimit": 10
+}

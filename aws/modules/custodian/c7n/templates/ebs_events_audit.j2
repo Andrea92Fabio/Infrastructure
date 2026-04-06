@@ -1,0 +1,41 @@
+{
+   "attachments":[
+      {
+         "fallback":"Cloud Custodian Policy Violation",
+         "title":"EBS Real Time Audit",
+         "color":"danger",
+         "fields":[
+            {
+               "title":"Event Name",
+               "value":"{{ event.detail.eventName }}{{ "\n" }}"
+            },
+            {
+               "title":"EBS Details",
+               "value":"{%- for resource in resources -%}
+                        {{ "EBS Volume ID: " }} {{ resource.VolumeId }} {{ " AvailabilityZone: " }} {{ resource.AvailabilityZone }}{{ "\n" }}
+                        {%- endfor -%}"
+            },
+            {
+               "title":"Account",
+               "value":"{{ account }}"
+            },
+            {
+               "title":"Region",
+               "value":"{{ region }}"
+            },
+            {
+               "title":"Violation Description",
+               "value":"{{ action['violation_desc'] }}"
+            },
+            {
+               "title":"Action Description",
+               "value":"{{ action['action_desc'] }}"
+            }
+         ]
+      }
+   ],
+   {%- if not recipient.startswith('https://') %}
+   "channel":"{{ recipient }}",
+   {%- endif -%}
+   "username":"BigBrother"
+}

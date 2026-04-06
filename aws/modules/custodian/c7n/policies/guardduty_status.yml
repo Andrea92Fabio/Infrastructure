@@ -1,0 +1,32 @@
+policies:
+  - name: guardduty-enabled
+    resource: aws.account
+    description: |
+      Detect that GuardDuty is not enabled
+    comment: |
+      Send Slack notification if GuardDuty is disabled
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 hour)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    filters:
+      - type: guard-duty
+        Detector.Status: ENABLED
+        Master.AccountId: {central_account_id}
+        Master.RelationshipStatus: ENABLED
+    actions:
+      - type: notify
+        slack_template: common_template
+        priority_header: '1'
+        violation_desc: |
+          GuardDuty is disabled
+        action_desc: |
+          Please enable GuardDuty
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

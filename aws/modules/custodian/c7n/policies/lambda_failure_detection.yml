@@ -1,0 +1,45 @@
+policies:
+  - name: lambda-failure-detection
+    resource: aws.lambda
+    description: |
+      Detects all Lambda function failures in this account.
+    comment: |
+      Send Slack notification when a Lambda function fails.
+      This Lambda should be deployed in both eu-west-1 and us-east-1.
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 hour)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    filters:
+      - type: metrics
+        name: Errors
+        op: gt
+        value: 0
+        days: 0.068
+        period: 3600
+        statistics: Sum
+      - type: value
+        key: FunctionName
+        op: not-in
+        value_from:
+          url: "{configuration_file_url}"
+          format: json
+          expr: '"{environment}".ignore_failing_lambda_functions[*] || `[]`'
+      - not:
+          - "tag:Custodian_Lambda_Error_Exclude": present
+    actions:
+      - type: notify
+        template: common_template
+        priority_header: 1
+        violation_desc: |
+          Lambda function failed.
+        action_desc: |
+          Please, fix the faulty Lambda function.
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

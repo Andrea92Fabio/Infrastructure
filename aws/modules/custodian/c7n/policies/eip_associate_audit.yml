@@ -1,0 +1,29 @@
+policies:
+  - name: eip-association-audit
+    resource: aws.ec2
+    description: |
+      Detect Elastic IP association changes and notify the team.
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - source: ec2.amazonaws.com
+          event: AssociateAddress
+          ids: 'requestParameters.instanceId'
+      tags:
+        Custodian: "true"
+
+    actions:
+      - type: notify
+        slack_template: eip_change_audit
+        priority_header: '1'
+        action_detected: |
+          EIP Association occured
+        action_desc: |
+          Please make sure the change is approved and trusted
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"

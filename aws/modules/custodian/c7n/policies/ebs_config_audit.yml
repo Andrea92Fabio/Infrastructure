@@ -1,0 +1,105 @@
+policies:
+  - name: ebs-tag-compliance
+    resource: aws.ebs
+    description: |
+      Detect an EBS volume that does not meet tag compliance policies.
+    filters:
+      - or:
+          - "tag:Namespace": absent
+          - "tag:Name": absent
+          - "tag:Environment": absent
+          - "tag:Type": absent
+      # TODO: remove these special cases after INF-1108 is implemented
+      # Check that the volume is not attached as a boot volume
+      - not:
+          - type: value
+            key: "Attachments[].Device"
+            op: in
+            value: '/dev/sda1'
+            # match the value against the list returned via key expression
+            value_type: swap
+      - not:
+          - type: value
+            key: "Attachments[].Device"
+            op: in
+            value: '/dev/xvda'
+            # match the value against the list returned via key expression
+            value_type: swap
+      # Check that it's not a docker volume attached to CI node
+      - not:
+          - type: value
+            key: "Attachments[].Device"
+            op: in
+            value: '/dev/xvdcz'
+            # match the value against the list returned via key expression
+            value_type: swap
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: rate(1 hour)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    actions:
+      - type: notify
+        slack_template: ebs_periodic_audit
+        priority_header: '1'
+        violation_desc: |
+          Untagged EBS volume
+        action_desc: |
+          Please add Namespace, Name, Environment, and Type tags to the EBS volume(s)
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"
+  - name: unused-ebs-volume
+    resource: aws.ebs
+    filters:
+      - Attachments: []
+      - "tag:maid_status": absent
+    mode:
+      runtime: python3.12
+      type: periodic
+      schedule: cron(0 12 ? * MON-FRI *)
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      tags:
+        Custodian: "true"
+    actions:
+      - type: notify
+        slack_template: ebs_periodic_audit
+        priority_header: '1'
+        violation_desc: |
+          Unused EBS volume
+        action_desc: |
+          Please take snapshot if needed and delete unused volume
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"
+  - name: ebs-require-encryption
+    resource: aws.ebs
+    description: |
+      Detect new unencrypted EBS volume creation.
+    mode:
+      runtime: python3.12
+      type: cloudtrail
+      role: "arn:aws:iam::{account_id}:role/{lambda_scan_role_name}"
+      events:
+        - CreateVolume
+    filters:
+      - Encrypted: false
+    actions:
+      - type: notify
+        slack_template: ebs_events_audit
+        priority_header: '1'
+        violation_desc: |
+          Non encrypted EBS volume created
+        action_desc: |
+          Please encrypt EBS volume with KMS
+        to:
+          - "{slack_channel_endpoint}"
+        transport:
+          type: sqs
+          queue: "{sqs_queue_url}"
